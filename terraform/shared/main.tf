@@ -17,11 +17,6 @@ variable "aws_region" {
   default = "ap-south-1"
 }
 
-variable "github_repo" {
-  type    = string
-  default = "praveenbalaraju/aws-multienv-cicd-pipeline"
-}
-
 resource "aws_ecr_repository" "backend" {
   name                 = "three-tier-backend"
   image_tag_mutability = "MUTABLE"
@@ -73,7 +68,7 @@ resource "aws_iam_role" "github_actions" {
           "token.actions.githubusercontent.com:aud" = "sts.amazonaws.com"
         }
         StringLike = {
-          "token.actions.githubusercontent.com:sub" = "repo:${var.github_repo}:*"
+          "token.actions.githubusercontent.com:sub" = "repo:praveenbalaraju@134357257/aws-multienv-cicd-pipeline@1482020567:*"
         }
       }
     }]
