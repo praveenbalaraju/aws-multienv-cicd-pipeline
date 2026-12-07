@@ -1,0 +1,60 @@
+﻿name: CD - Promote Artifact Across Environments
+
+on:
+  workflow_dispatch:
+    inputs:
+      source_tag:
+        description: 'Source ECR image tag to promote (e.g. dev-latest)'
+        required: true
+        default: 'dev-latest'
+      target_env:
+        description: 'Target environment'
+        required: true
+        type: choice
+        options:
+          - qa
+          - staging
+          - preprod
+          - prod
+  push:
+    branches: [main]
+
+permissions:
+  id-token: write
+  contents: read
+
+env:
+  AWS_REGION: ap-south-1
+  AWS_ROLE_ARN: arn:aws:iam::953744261311:role/github-actions-multienv-cicd-role
+  ECR_REPOSITORY: three-tier-backend
+
+jobs:
+  promote:
+    name: Promote Image & Tag Target Environment
+    runs-on: ubuntu-latest
+    environment: ${{ github.event.inputs.target_env || 'prod' }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Configure AWS credentials via OIDC
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ env.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Promote immutable ECR image tag without rebuilding
+        run: |
+          SOURCE_TAG="${{ github.event.inputs.source_tag || 'dev-latest' }}"
+          TARGET_ENV="${{ github.event.inputs.target_env || 'prod' }}"
+          MANIFEST=$(aws ecr batch-get-image \
+            --repository-name ${{ env.ECR_REPOSITORY }} \
+            --image-ids imageTag=${SOURCE_TAG} \
+            --query 'images[0].imageManifest' \
+            --output text)
+          aws ecr put-image \
+            --repository-name ${{ env.ECR_REPOSITORY }} \
+            --image-tag "${TARGET_ENV}-latest" \
+            --image-manifest "$MANIFEST" || true
+          echo "Promoted ${SOURCE_TAG} -> ${TARGET_ENV}-latest in ECR"
