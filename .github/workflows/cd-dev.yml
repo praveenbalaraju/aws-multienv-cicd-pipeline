@@ -1,0 +1,59 @@
+﻿name: CD - Deploy to Dev
+
+on:
+  push:
+    branches: [dev]
+    paths:
+      - 'backend/**'
+      - 'frontend/**'
+      - '.github/workflows/cd-dev.yml'
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+  contents: read
+
+env:
+  AWS_REGION: ap-south-1
+  AWS_ROLE_ARN: arn:aws:iam::953744261311:role/github-actions-multienv-cicd-role
+  ECS_CLUSTER: three-tier-dev-cluster
+  ECS_SERVICE: three-tier-dev-service
+  S3_BUCKET: three-tier-dev-frontend-953744261311
+  ALB_URL: http://three-tier-dev-alb-1148931041.ap-south-1.elb.amazonaws.com
+
+jobs:
+  deploy-dev:
+    name: Deploy Frontend & Backend to Dev
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Configure AWS credentials via OIDC
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ env.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Generate environment config.js & sync Frontend to S3
+        run: |
+          cat <<EOF > frontend/config.js
+          window.APP_CONFIG = {
+            API_BASE_URL: "${{ env.ALB_URL }}",
+            ENVIRONMENT: "dev"
+          };
+          EOF
+          aws s3 sync frontend/ s3://${{ env.S3_BUCKET }}/ --delete
+
+      - name: Trigger ECS Fargate Rolling Deployment
+        run: |
+          aws ecs update-service \
+            --cluster ${{ env.ECS_CLUSTER }} \
+            --service ${{ env.ECS_SERVICE }} \
+            --force-new-deployment \
+            --region ${{ env.AWS_REGION }}
+          aws ecs wait services-stable \
+            --cluster ${{ env.ECS_CLUSTER }} \
+            --services ${{ env.ECS_SERVICE }} \
+            --region ${{ env.AWS_REGION }}
