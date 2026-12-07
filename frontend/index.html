@@ -32,34 +32,36 @@
 
   <script src="config.js"></script>
   <script>
-    const API_URL = window.APP_CONFIG.API_BASE_URL;
+    const cfg = window.APP_CONFIG || {};
+    const API_URL = cfg.API_BASE_URL || "http://localhost:5000";
+    const ENV_NAME = cfg.ENVIRONMENT || "local";
 
     async function loadData() {
       try {
-        const infoRes = await fetch(${API_URL}/api/info);
+        const infoRes = await fetch(`${API_URL}/health`);
         const info = await infoRes.json();
-        document.getElementById("env-badge").textContent = ENV: ;
-        document.getElementById("status-line").textContent = Backend: Connected | Database: ;
+        document.getElementById("env-badge").textContent = `ENV: ${info.environment || ENV_NAME}`;
+        document.getElementById("status-line").textContent = `Backend: ${info.status} (${info.service}) | API: ${API_URL}`;
 
-        const tasksRes = await fetch(${API_URL}/api/tasks);
+        const tasksRes = await fetch(`${API_URL}/api/tasks`);
         const data = await tasksRes.json();
         const list = document.getElementById("task-list");
         list.innerHTML = "";
         data.tasks.forEach(t => {
           const li = document.createElement("li");
-          li.textContent = # — ;
+          li.textContent = `#${t.id} - ${t.title}`;
           list.appendChild(li);
         });
       } catch (err) {
-        document.getElementById("env-badge").textContent = ENV: ;
-        document.getElementById("status-line").textContent = "Backend unreachable (check ALB URL or local server).";
+        document.getElementById("env-badge").textContent = `ENV: ${ENV_NAME}`;
+        document.getElementById("status-line").textContent = "Backend unreachable (check ALB URL or CORS).";
       }
     }
 
     async function addTask() {
       const input = document.getElementById("task-input");
       if (!input.value.trim()) return;
-      await fetch(${API_URL}/api/tasks, {
+      await fetch(`${API_URL}/api/tasks`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ title: input.value.trim() })
